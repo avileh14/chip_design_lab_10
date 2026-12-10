@@ -1,0 +1,19 @@
+# Vivado generated
+.Xil/
+vivado/*.sim/
+vivado/*.cache/
+vivado/*.hw/
+vivado/*.ip_user_files/
+vivado/*.runs/
+vivado/*.gen/
+*.jou
+*.log
+*.pb
+*.wdb
+*.vcd
+*.str
+xsim.dir/
+webtalk*
+.DS_Store
+# Lab 8 Vivado project - created locally by vivado/create_lab8_project.tcl, not kept in git
+vivado/lab_9.xpr
