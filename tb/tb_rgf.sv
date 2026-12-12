@@ -152,6 +152,8 @@ module tb_rgf;
     logic m_complete, m_error;                          //IMG_TX_MON 
     logic m_start;                                      //IMG_CTRL.start (self-clearing)
     logic [FIFO_THR_W-1:0] m_af_thr, m_ae_thr;          // FIFO_CFG
+    localparam int THR_DELAY = 3;  //the number of cycles it takes for the new thresholds to reach the FIFO
+    logic [THR_DELAY-1:0][FIFO_THR_W-1:0] m_af_pipe, m_ae_pipe;   // [0] = newest, [THR_DELAY-1] = oldest
     logic m_overflow, m_underflow;                      //FIFO_STATUS 
     logic [DATA_W-1:0] m_rx_cnt, m_tx_cnt, m_color_cnt, m_cfg_cnt, m_parse_cnt;
     //write-side FIFO flags as fifo_rgf sees them, after its synchronizers
@@ -185,6 +187,8 @@ module tb_rgf;
             m_complete <= 0;  m_error <= 0;  m_start <= 0;
             m_af_thr <= FIFO_AF_THR_RST;
             m_ae_thr <= FIFO_AE_THR_RST;
+            m_af_pipe <= {THR_DELAY{FIFO_AF_THR_RST}};
+            m_ae_pipe <= {THR_DELAY{FIFO_AE_THR_RST}};
             m_overflow <= 0;  m_underflow <= 0;
             m_rx_cnt <= '0;  m_tx_cnt <= '0;  m_color_cnt <= '0;  m_cfg_cnt <= '0;  m_parse_cnt <= '0;
             m_full_s <= '0;  m_af_s <= '0;  m_ae_s <= '0;  m_ovf_s <= '0;   // the synchronizers reset to 0
@@ -206,6 +210,8 @@ module tb_rgf;
             m_full_s <= {m_full_s[0], fifo_full};
             m_af_s   <= {m_af_s[0],   fifo_almost_full};
             m_ae_s   <= {m_ae_s[0],   fifo_almost_empty};
+            m_af_pipe <= {m_af_pipe[THR_DELAY-2:0], m_af_thr};   // thresholds as the FIFO sees them, THR_DELAY cycles later
+            m_ae_pipe <= {m_ae_pipe[THR_DELAY-2:0], m_ae_thr};
             m_ovf_s  <= {m_ovf_s[1:0], fifo_overflow};
             m_overflow  <= (m_overflow  && !fifo_rd) || m_ovf_s[2];     // overflow comes through the pulse sync
             m_underflow <= (m_underflow && !fifo_rd) || fifo_underflow; // underflow is a read-side flag: direct
@@ -286,9 +292,9 @@ module tb_rgf;
                 $error("[%0t] enable = %0b, expected %0b", $time, enable, m_enable);
                 n_errors++;
             end
-            if (af_thr !== m_af_thr || ae_thr !== m_ae_thr) begin
+            if (af_thr !== m_af_pipe[THR_DELAY-1] || ae_thr !== m_ae_pipe[THR_DELAY-1]) begin
                 $error("[%0t] thresholds af = %0d ae = %0d, expected af = %0d ae = %0d",
-                       $time, af_thr, ae_thr, m_af_thr, m_ae_thr);
+                       $time, af_thr, ae_thr, m_af_pipe[THR_DELAY-1], m_ae_pipe[THR_DELAY-1]);
                 n_errors++;
             end
         end
