@@ -1,9 +1,12 @@
-## Lab 8 - FIFO with flow control back pressure (ROM image to the PC over UART, RTS/CTS)
+## Lab 10 - 2 clock domain FIFO with flow control back pressure (ROM image to the PC over UART, RTS/CTS)
 ## Board: Nexys A7 / Nexys 4 DDR (pins from the Digilent master XDC)
 
 ## Clock 100 MHz
 set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports { clk }]
 create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports { clk }]
+
+## asynchronous clocks
+set_clock_groups -asynchronous -group [get_clocks sys_clk_pin] -group [get_clocks clk_out1_clk_wiz_0]
 
 ## CPU reset push-button (active low)
 set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports { cpu_resetn }]
