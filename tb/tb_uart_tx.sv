@@ -2,7 +2,7 @@
 
 module tb_uart_tx;
 
-    localparam CPB   = 8;           // clocks per bit in simulation (instead of 1736)
+    localparam CPB   = 8;           // clocks per bit in simulation (instead of 35)
     localparam T_BIT = CPB * 10;    // one bit = 80 ns
 
     logic clk = 0, rst_n = 0;
@@ -91,7 +91,7 @@ module tb_uart_tx;
             errors++;
         end
         else
-            $display("Test 3 PASSED: 4 tx_done pulses");
+            $display("Test 3 PASSED: 7 tx_done pulses");
 
         // test 4: tx_start while busy is ignored - only one frame is sent
         @(negedge clk);
@@ -106,7 +106,7 @@ module tb_uart_tx;
         @(negedge clk);
         tx_start = 0;
         #(10 * T_BIT);
-        if (n_done !== 5 || tx_busy !== 0 || tx !== 1) begin
+        if (n_done !== 8 || tx_busy !== 0 || tx !== 1) begin
             $display("Test 4 FAILED: second start was not ignored");
             errors++;
         end
