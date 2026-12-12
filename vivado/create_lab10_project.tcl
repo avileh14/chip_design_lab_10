@@ -1,4 +1,4 @@
-# create_lab9_project.tcl - creates (or updates) the Lab 9 Vivado project: <repo>/vivado/lab_9.xpr
+# create_lab10_project.tcl - creates (or updates) the Lab 10 Vivado project: <repo>/vivado/lab_10.xpr
 #
 # The sources are REFERENCED from the repo (src/, mem/, constr/, tb/), not copied into the project,
 # so "git pull" or "git checkout <branch>" updates them in Vivado as well (Vivado asks to reload
@@ -7,25 +7,25 @@
 # run this script again - it adds only the missing files and removes files that no longer exist
 # on disk. Nothing else in the project changes (the chosen simulation top is kept).
 #
-# The project files (vivado/lab_9.xpr, vivado/lab_9.*/) are in .gitignore - every one of us
+# The project files (vivado/lab_10.xpr, vivado/lab_10.*/) are in .gitignore - every one of us
 # creates the project locally with this script.
 #
 # Usage (Vivado Tcl console, from any folder):
-#   source C:/Users/<user>/chip_design_course/chip_design_lab_9/vivado/create_lab9_project.tcl
+#   source C:/Users/<user>/chip_design_course/chip_design_lab_10/vivado/create_lab10_project.tcl
 # or from a terminal in the repo folder:
-#   vivado -mode batch -source vivado/create_lab9_project.tcl
+#   vivado -mode batch -source vivado/create_lab10_project.tcl
 
 set script_dir [file dirname [file normalize [info script]]]
 set root       [file normalize [file join $script_dir ..]]
-set proj_name  lab_9
+set proj_name  lab_10
 set part       xc7a100tcsg324-1                      ;# Nexys A7-100T (same part as Labs 5-8)
 set xpr        [file join $script_dir $proj_name.xpr]
 
 # every .sv in tb/ is added to the simulation sources.
 # Vivado compiles ALL enabled simulation files for every simulation, so one testbench that
-# does not compile stops all of them. Lab 8 testbenches that were not updated to the Lab 9
+# does not compile stops all of them. Lab 9 testbenches that were not updated to the Lab 10
 # code yet are added but DISABLED (shown in the project, not compiled).
-# when a TB is updated for Lab 9, remove its name from this list and run the script again.
+# when a TB is updated for Lab 10, remove its name from this list and run the script again.
 set disabled_tbs {}
 
 # --- open or create the project ---
@@ -108,7 +108,7 @@ puts "--- sources_1 ---"
 foreach f [get_files -of_objects [get_filesets sources_1]] { puts "  [file tail $f]" }
 puts "--- sim_1 (testbenches) ---"
 foreach f [get_files -quiet -of_objects [get_filesets sim_1]] {
-    if {[get_property is_enabled $f]} { puts "  [file tail $f]" } else { puts "  [file tail $f]   (disabled - not updated to Lab 9 yet)" }
+    if {[get_property is_enabled $f]} { puts "  [file tail $f]" } else { puts "  [file tail $f]   (disabled - not updated to Lab 10 yet)" }
 }
 puts "simulation top: [get_property top [get_filesets sim_1]]"
 puts "project ready: $xpr"
