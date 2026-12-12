@@ -70,6 +70,10 @@ foreach f [lsort [glob -nocomplain [file join $root src *.sv]]] {
 foreach f [lsort [glob -nocomplain [file join $root mem *.mem]]] {
     add_missing sources_1 $f
 }
+# --- IP: every .xci kept in the repo (Vivado regenerates the HDL in lab_10.gen/ from it) ---
+foreach f [lsort [glob -nocomplain [file join $script_dir $proj_name.srcs sources_1 ip * *.xci]]] {
+    add_missing sources_1 $f
+}
 remove_deleted sources_1
 
 # --- constraints: every .xdc in constr/ ---
