@@ -5,7 +5,7 @@
 //                                [8] almost_empty (RO)  [9] overflow  [10] underflow
 //
 //Clock domains: the register bus and FIFO_CFG / FIFO_STATUS run on clk (the FIFO read side).
-//  clk_ROM is the FIFO write side, rst_rom_n is its reset.
+//  clk_ROM is the FIFO write side, rst_ROM_n is its reset.
 //From the async FIFO to clk:
 //  read side  (no sync needed) : rd_level, empty, underflow
 //  write side (synchronized)   : full, almost_full, almost_empty - 2-FF (sync_ndff)
@@ -20,7 +20,8 @@ module fifo_rgf
     import pkg_rgf::*;
 (
     input logic clk, clk_ROM,              
-    input logic rst_n, rst_rom_n,            
+    input logic rst_n,                      //clk reset
+    input logic rst_ROM_n,                  //clk_ROM reset (source side of the overflow pulse synchronizer)
     
     fifo_if.fifo_rgf fifo_bus,              //interacts with the FIFO
     rgf_bus_if.rw_r0c_slave bus             //interface with addr_xbar
@@ -101,20 +102,20 @@ module fifo_rgf
 //pulse sync - for the overflow signal
     pulse_sync overflow_pulse_sync(
         .clk_src(clk_ROM), .clk_dest(clk),
-        .rst_src_n(rst_rom_n), .rst_dest_n(rst_n),
+        .rst_src_n(rst_ROM_n), .rst_dest_n(rst_n),
         .d(fifo_bus.overflow), .q(overflow_sync)
     );
 
 //pulse sync - "new thresholds" strobe, clk -> clk_ROM 
     pulse_sync thr_pulse_sync(
         .clk_src(clk), .clk_dest(clk_ROM),
-        .rst_src_n(rst_n), .rst_dest_n(rst_rom_n),
+        .rst_src_n(rst_n), .rst_dest_n(rst_ROM_n),
         .d(cfg_wr), .q(thr_load_rom)
     ); 
 
 //ROM side: load the new thresholds into the FIFO
-    always_ff @(posedge clk_ROM or negedge rst_rom_n) begin: thr_load_rom_reg
-        if(!rst_rom_n) begin
+    always_ff @(posedge clk_ROM or negedge rst_ROM_n) begin: thr_load_rom_reg
+        if(!rst_ROM_n) begin
             almost_full_thr_rom_q <= FIFO_AF_THR_RST;
             almost_empty_thr_rom_q <= FIFO_AE_THR_RST;
         end
