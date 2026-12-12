@@ -8,13 +8,14 @@ module RX_fsm #(
     input logic seq_busy,        // from sequencer
     
     output logic [7:0] rx_byte,  // to parser
-    output logic rx_ready        // to parser, one-cycle pulse: 1 byte collected
+    output logic rx_ready,       // to parser, one-cycle pulse: 1 byte collected
+    output logic byte_err        // '1 if the parity bit mismatches with the byte data (parity bit set for EVEN mode)
 );
 
-localparam int OVERSAMPLE = 16;                                     // baud ticks per bit
+localparam int OVERSAMPLE = 16;                                      // baud ticks per bit
 localparam int ACC_W      = $clog2(CLKS_PER_BIT + OVERSAMPLE);       // width of the fractional tick accumulator
 
-typedef enum logic [2:0] {IDLE, CHECK_START_BIT, SAMPLE_DATA, STOP_BIT, STORE_DATA} state_t;
+typedef enum logic [2:0] {IDLE, CHECK_START_BIT, SAMPLE_DATA, PARITY_BIT, STOP_BIT, STORE_DATA} state_t;
 state_t current_state, next_state;
 
 logic rx_meta, rx_sync, rx_prev; // 2-FF synchronizer + previous value (edge detect)
@@ -26,7 +27,7 @@ logic [7:0] shift_reg_byte; // current byte
 logic [2:0] start_samples; // samples at ticks 6,7,8 of the start bit
 
 // 2-FF synchronizer for the asynchronous rx input
-always_ff @(posedge clk) begin
+always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)
         {rx_meta, rx_sync, rx_prev} <= 3'b111;   // high = line idle
     else begin
@@ -40,8 +41,11 @@ end
 // Adds OVERSAMPLE every clock and keeps the remainder, so on average there are exactly
 // OVERSAMPLE ticks per CLKS_PER_BIT clocks (100/16 = 6.25 -> a tick every 6 or 7 clocks).
 // An integer divider (CLKS_PER_BIT/16 = 6) would make a bit 96 clocks long and drift ~4% per bit.
-always_ff @(posedge clk) begin
-    if (!rst_n || current_state == IDLE) begin
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        tick_acc  <= '0;
+        baud_tick <= 1'b0;
+    end else if (current_state == IDLE) begin
         tick_acc  <= '0;
         baud_tick <= 1'b0;
     end else if (tick_acc + OVERSAMPLE >= CLKS_PER_BIT) begin
@@ -54,7 +58,7 @@ always_ff @(posedge clk) begin
 end
 
 // Sequential: state + datapath
-always_ff @(posedge clk) begin
+always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         current_state <= IDLE;
         ticks16_cntr <= '0;
@@ -62,6 +66,7 @@ always_ff @(posedge clk) begin
         shift_reg_byte <= '0;
         start_samples <= 3'b111;
         rx_ready <= 1'b0;
+        byte_err <= '0;
     end else begin
         current_state <= next_state;
         rx_ready <= 1'b0;   // default: 1 cycle pulse
@@ -87,6 +92,12 @@ always_ff @(posedge clk) begin
                 end
             end
 
+            PARITY_BIT: if (baud_tick) begin
+                ticks16_cntr <= ticks16_cntr + 1'b1;  // wraps 15 -> 0
+                if (ticks16_cntr == 4'd7) // middle of the bit
+                    byte_err <= (rx_sync != ^shift_reg_byte); // parity bit is 1 if the number there's an odd number of bits in shift_reg_byte
+            end
+
             STOP_BIT: if (baud_tick) ticks16_cntr <= ticks16_cntr + 1'b1;
             
             STORE_DATA: if (!seq_busy) rx_ready <= 1'b1; // byte complete, handed over only when the sequencer is free
@@ -110,7 +121,11 @@ always_comb begin
 
         SAMPLE_DATA:
             if (baud_tick && ticks16_cntr == 4'd7 && bits_cntr == 3'd7)
-                next_state = STOP_BIT; // 8th data bit
+                next_state = PARITY_BIT; // 8th data bit
+
+        PARITY_BIT:
+            if(baud_tick && ticks16_cntr == 4'd7)
+                next_state = (rx_sync == ^shift_reg_byte) ? STOP_BIT : IDLE; 
 
         STOP_BIT:
             if (baud_tick && ticks16_cntr == 4'd7) // middle of the stop bit

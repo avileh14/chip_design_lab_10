@@ -24,6 +24,12 @@ module chip_top
     logic enable;                           //SYS_CTRL.enable
     logic rxd_s;                            //synchronized uart rx line
     logic cts_s;                            //synchronized uart cts line
+
+// PLL
+    logic pll_clk, mux_clk;
+    logic pll_locked;
+    logic pll_rst_n, mux_rst_n;
+
     //rx path
     logic [BYTE-1:0] rx_byte;               //byte from RX_fsm (PHY)
     logic rx_ready;                         //1-cycle pulse: new byte
@@ -78,12 +84,21 @@ module chip_top
         .rst_n(hw_rst_n)
     );
 
-//system reset: the hardware reset, plus a synchronous restart on sw_rst
+//system reset: the hardware reset, plus a synchronous restart on sw_rst, for modules that use the system clock
     rst_sync u_sys_rst_sync (
         .clk(clk), .arst_n(cpu_resetn), .soft_rst(sw_rst),
         .rst_n(rst_n)
     );
-
+//PLL reset: hardware reset for all PLL FFs inside the clock mux
+    rst_sync u_pll_rst_sync (
+        .clk(pll_clk), .arst_n(rst_n), .soft_rst(1'b0),
+        .rst_n(pll_rst_n)
+);
+// mux reset, for all modules that use PLL clock, gets rst_n so a software reset will work on it
+rst_sync u_mux_rst_sync (
+        .clk(mux_clk), .arst_n(rst_n), .soft_rst(1'b0),
+        .rst_n(mux_rst_n)
+);
 //input synchronizers
     sync u_sync (
 
@@ -92,10 +107,18 @@ module chip_top
         .rxd_s(rxd_s), .cts_s(cts_s)
     );
 
+// chooses between system clock and the PLL
+    clk_mux u_clk_mux (
+    .clk1(clk),     .rst_n1(rst_n),       // sys domain reset
+    .clk2(pll_clk), .rst_n2(pll_rst_n),   // PLL domain reset
+    .select(pll_locked),
+    .clk_out(mux_clk)
+);
+
 //uart rx: PHY and MAC
     RX_fsm #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx_fsm (
         .clk(clk), .rst_n(rst_n), .rx(rxd_s), .seq_busy(seq_busy),
-        .rx_byte(rx_byte), .rx_ready(rx_ready)
+        .rx_byte(rx_byte), .rx_ready(rx_ready), .byte_err()
     );
 
 // parser: RX -> parser -> classifier

@@ -2,10 +2,10 @@
 
 
 module clk_mux (
-    input clk1, clk2,
-    input rst_n1, rst_n2,
-    input select,
-    output clk_out
+    input logic clk1, clk2,
+    input logic rst_n1, rst_n2,
+    input logic select,
+    output logic clk_out
 );
 
 logic i_and1, i_and2;
