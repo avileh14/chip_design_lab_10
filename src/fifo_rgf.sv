@@ -17,7 +17,8 @@ module fifo_rgf
     import pkg_rgf::*;
 (
     input logic clk, clk_ROM,              
-    input logic rst_n,             
+    input logic rst_n,                      //clk reset
+    input logic rst_ROM_n,                  //clk_ROM reset (source side of the overflow pulse synchronizer)
     
     fifo_if.fifo_rgf fifo_bus,              //interacts with the FIFO
     rgf_bus_if.rw_r0c_slave bus             //interface with addr_xbar
@@ -93,7 +94,7 @@ module fifo_rgf
 //pulse sync - for the overflow signal
     pulse_sync ocerflow_pulse_sync(
         .clk_src(clk_ROM), .clk_dest(clk),
-        .rst_src_n(rst_n), .rst_dest_n(rst_n),
+        .rst_src_n(rst_ROM_n), .rst_dest_n(rst_n),
         .d(fifo_bus.overflow), .q(overflow_sync)
     );
 

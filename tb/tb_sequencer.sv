@@ -79,7 +79,7 @@ module tb_sequencer;
         .img_rgf_bus(img_rgf_bus), .fifo_rgf_bus(fifo_rgf_bus), .cnt_rgf_bus(cnt_rgf_bus), .sys_rgf_bus(sys_rgf_bus),
         .invalid_addr_evt(invalid_addr_evt), .ro_wr_evt(ro_wr_evt),
         // FIFO
-        .fifo_bus(fifo_bus),
+        .fifo_bus(fifo_bus), .fifo_overflow(fifo_bus.overflow),    // one clock in this TB: no synchronizer
         // img_reader 
         .img_start(img_start),
         // classifier
@@ -124,7 +124,7 @@ module tb_sequencer;
 
     fifo_rgf u_fifo_rgf (
         .clk(clk), .clk_ROM(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n), .rst_ROM_n(rst_n),
         .fifo_bus(fifo_bus), .bus(fifo_rgf_bus)
     );
 

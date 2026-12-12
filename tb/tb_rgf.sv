@@ -110,6 +110,7 @@ module tb_rgf;
         .clk (clk),
         .clk_ROM(clk),
         .rst_n (rst_n),
+        .rst_ROM_n (rst_n),
         .fifo_bus (fifo_bus),
         .bus (fifo_rgf_bus)
     );

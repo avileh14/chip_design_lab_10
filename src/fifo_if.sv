@@ -34,9 +34,9 @@ modport writer (                        // img_reader: pushes pixels (write side
     input  full, almost_full, almost_empty, overflow
 );
 
-modport sequencer (                     // pops pixels (read side); overflow for img_error (same clk in Lab 9)
-    output rd_en,
-    input  rd_data, empty, underflow, overflow
+modport sequencer (                     // pops pixels (read side); overflow comes as a separate synchronized
+    output rd_en,                       // input, it is made on the write side (another clock)
+    input  rd_data, empty, underflow
 );
 
 modport fifo_rgf (                      // FIFO_CFG thresholds out, FIFO_STATUS in

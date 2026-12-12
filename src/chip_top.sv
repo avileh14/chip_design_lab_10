@@ -17,11 +17,20 @@ module chip_top
     output logic uart_rts                   //flow control to the PC, 1 = FPGA is busy
 );
 
+//clock domains:
+//  clk     (system clock)   : rom, img_reader, async_fifo write side          - reset rst_n
+//  mux_clk (clk_mux output) : everything else                                - reset mux_rst_n (sys_rgf: hw_rst_n)
+//crossings mux_clk -> clk: img_start (pulse_sync), enable (sync_ndff), sw_rst (pulse_sync)
+//crossings clk -> mux_clk: FIFO overflow (pulse_sync), FIFO pointers (inside async_fifo)
+
 //resets and conditioned inputs
-    logic hw_rst_n;                         //cpu_resetn only to sys_rgf
-    logic rst_n;                            //cpu_resetn or sw reset to everything else
-    logic sw_rst;                           //SYS_CTRL.sw_rst pulse
-    logic enable;                           //SYS_CTRL.enable
+    logic hw_rst_n;                         //mux_clk: cpu_resetn only, to sys_rgf
+    logic clk_hw_rst_n;                     //clk: cpu_resetn only, to the sw_rst synchronizer
+    logic rst_n;                            //clk: cpu_resetn or sw reset
+    logic sw_rst;                           //mux_clk: SYS_CTRL.sw_rst pulse
+    logic sw_rst_clk;                       //sw_rst synchronized to clk
+    logic enable;                           //mux_clk: SYS_CTRL.enable
+    logic enable_clk;                       //enable synchronized to clk, to img_reader
     logic rxd_s;                            //synchronized uart rx line
     logic cts_s;                            //synchronized uart cts line
 
@@ -62,10 +71,12 @@ module chip_top
     logic invalid_addr_evt, ro_wr_evt;      //addr_xbar to sys_rgf
 //image path
     fifo_if fifo_bus ();                    //sequencer / FIFO / fifo_rgf
+    logic fifo_overflow_s;                  //fifo_bus.overflow (clk) synchronized to mux_clk, to the sequencer
     logic [ROM_ADDR_W-1:0] rom_addr;
     logic [PUSH_WIDTH-1:0] rom_red_data, rom_green_data, rom_blue_data;
     logic start_img;                        //IMG_CTRL.start pulse
-    logic img_start;                        //to img_reader
+    logic img_start;                        //mux_clk: sequencer -> pulse_sync
+    logic img_start_clk;                    //img_start synchronized to clk, to img_reader
     logic img_idle;                         //to IMG_STATUS.ready
     logic img_complete, img_error;          //to IMG_TX_MON
     logic [IMG_DIM_W-1:0] img_row, img_col; //to IMG_TX_MON   
@@ -78,15 +89,30 @@ module chip_top
     logic tx_valid;                         //sequencer -> tx_fsm, 1-cycle pulse: tx_msg is ready
     logic msg_done;                         //tx_fsm -> sequencer, 1-cycle pulse: the 16 bytes were sent
 
-//master reset synchronizer: hardware reset (cpu_resetn only), used by sys_rgf
-    rst_sync u_hw_rst_sync (
+//hardware reset (cpu_resetn only) on clk: for the sw_rst synchronizer, which must not be reset by sw_rst
+    rst_sync u_clk_hw_rst_sync (
         .clk(clk), .arst_n(cpu_resetn), .soft_rst(1'b0),
+        .rst_n(clk_hw_rst_n)
+    );
+
+//hardware reset (cpu_resetn only) on mux_clk: used by sys_rgf
+    rst_sync u_hw_rst_sync (
+        .clk(mux_clk), .arst_n(cpu_resetn), .soft_rst(1'b0),
         .rst_n(hw_rst_n)
+    );
+
+//sw_rst is made by sys_rgf on mux_clk: pulse synchronizer to clk.
+//both sides use the hardware resets - with rst_n the destination would be cleared by the reset
+//it creates and send a new pulse after the release (endless software reset)
+    pulse_sync u_sw_rst_sync (
+        .clk_src(mux_clk), .clk_dest(clk),
+        .rst_src_n(hw_rst_n), .rst_dest_n(clk_hw_rst_n),
+        .d(sw_rst), .q(sw_rst_clk)
     );
 
 //system reset: the hardware reset, plus a synchronous restart on sw_rst, for modules that use the system clock
     rst_sync u_sys_rst_sync (
-        .clk(clk), .arst_n(cpu_resetn), .soft_rst(sw_rst),
+        .clk(clk), .arst_n(cpu_resetn), .soft_rst(sw_rst_clk),
         .rst_n(rst_n)
     );
 //PLL reset: hardware reset for all PLL FFs inside the clock mux
@@ -94,15 +120,14 @@ module chip_top
         .clk(pll_clk), .arst_n(rst_n), .soft_rst(1'b0),
         .rst_n(pll_rst_n)
     );
-// mux reset, for all modules that use PLL clock, gets rst_n so a software reset will work on it
+// mux reset, for all modules clocked by mux_clk, gets rst_n so a software reset will work on it
     rst_sync u_mux_rst_sync (
         .clk(mux_clk), .arst_n(rst_n), .soft_rst(1'b0),
         .rst_n(mux_rst_n)
     );
 //input synchronizers
     sync u_sync (
-
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .uart_rxd(uart_rxd), .uart_cts(uart_cts),
         .rxd_s(rxd_s), .cts_s(cts_s)
     );
@@ -117,7 +142,7 @@ module chip_top
 
 //uart rx: PHY and MAC
     RX_fsm #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx_fsm (
-        .clk(clk), .rst_n(rst_n), .rx(rxd_s), .seq_busy(seq_busy),
+        .clk(mux_clk), .rst_n(mux_rst_n), .rx(rxd_s), .seq_busy(seq_busy),
         .rx_byte(rx_byte), .rx_ready(rx_ready), .byte_err()
     );
 
@@ -128,7 +153,7 @@ module chip_top
     );
 //classifier: parser -> classifier -> sequencer
     classifier u_classifier (
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .rx_ready(rx_ready),
         .nxt(nxt), .opcode(opcode), .msg_valid(msg_valid), .parse_err(parse_err), .cur(cur),
         .req_opcode(req_opcode), .req_addr(req_addr), .req_wdata(req_wdata), .req_wen(req_wen), .req_ren(req_ren),
@@ -140,10 +165,10 @@ module chip_top
 
 //sequencer: PC requests, ROM -> FIFO, FIFO -> TX
     sequencer u_sequencer (
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .img_rgf_bus(img_bus), .fifo_rgf_bus(fifo_rgf_bus), .cnt_rgf_bus(cnt_bus), .sys_rgf_bus(sys_bus),
         .invalid_addr_evt(invalid_addr_evt), .ro_wr_evt(ro_wr_evt),
-        .fifo_bus(fifo_bus),
+        .fifo_bus(fifo_bus), .fifo_overflow(fifo_overflow_s),
         .req_addr(req_addr), .req_wdata(req_wdata), .req_wen(req_wen), .req_ren(req_ren),
         .msg_done(msg_done), .tx_valid(tx_valid), .tx_msg(tx_msg),
         .start_img(start_img), .img_col(img_col), .img_row(img_row),
@@ -153,10 +178,29 @@ module chip_top
         .img_start(img_start)
     );
 
-//ROM read module, a slave to the sequencer, timed by the same clock as the FIFO wr_ptr from ROM
+//control from the mux_clk domain to img_reader (clk)
+    pulse_sync u_img_start_sync (                       //1-cycle pulse
+        .clk_src(mux_clk), .clk_dest(clk),
+        .rst_src_n(mux_rst_n), .rst_dest_n(rst_n),
+        .d(img_start), .q(img_start_clk)
+    );
+
+    sync_ndff u_enable_sync (                           //level
+        .clk(clk), .rst_n(rst_n),
+        .d(enable), .q(enable_clk)
+    );
+
+//FIFO overflow: 1-cycle pulse on the write side (clk) -> sequencer (mux_clk), for img_error
+    pulse_sync u_overflow_sync (
+        .clk_src(clk), .clk_dest(mux_clk),
+        .rst_src_n(rst_n), .rst_dest_n(mux_rst_n),
+        .d(fifo_bus.overflow), .q(fifo_overflow_s)
+    );
+
+//ROM read module, a slave to the sequencer, on the system clock (same clock as the ROM and the FIFO write side)
     img_reader u_img_reader (
-        .wclk(mux_clk), .wrst_n(mux_rst_n),    
-        .img_start(img_start), .enable(enable),             
+        .wclk(clk), .wrst_n(rst_n),
+        .img_start(img_start_clk), .enable(enable_clk),
         .rom_red_data(rom_red_data), .rom_green_data(rom_green_data), .rom_blue_data(rom_blue_data),    
         .rom_addr(rom_addr), .fifo_bus(fifo_bus));
 
@@ -165,14 +209,14 @@ module chip_top
 
 //image storage
     rom u_rom (
-        .clk(mux_clk), .addr(rom_addr),
+        .clk(clk), .addr(rom_addr),
         .red_data(rom_red_data), .green_data(rom_green_data), .blue_data(rom_blue_data)
     );
 
 //the same interface is connected twice: pixel side (seq_bus) and thresholds / status side (fifo_rgf)
     async_fifo u_fifo (
-        .wclk(mux_clk), .wrst_n(mux_rst_n),     // write side: ROM clock domain
-        .rclk(clk), .rrst_n(rst_n),      // read side: main clock domain
+        .wclk(clk),     .wrst_n(rst_n),         // write side: ROM / img_reader (system clock)
+        .rclk(mux_clk), .rrst_n(mux_rst_n),     // read side: sequencer (mux clock)
         .wr_bus(fifo_bus),
         .rd_bus(fifo_bus)
 );
@@ -180,7 +224,7 @@ module chip_top
 
 //register files
     img_rgf u_img_rgf (
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .img_idle(img_idle), .img_row(img_row), .img_col(img_col),
         .img_complete(img_complete), .img_error(img_error),
         .start_img(start_img), .bus(img_bus)
@@ -188,19 +232,19 @@ module chip_top
 
 //fifo_bus.level is FIFO_THR_W bits, FIFO_STATUS.level is 1 bit wider
     fifo_rgf u_fifo_rgf (
-        .clk(clk), .clk_ROM(clk), .rst_n(rst_n),
+        .clk(mux_clk), .clk_ROM(clk), .rst_n(mux_rst_n), .rst_ROM_n(rst_n),
         .fifo_bus(fifo_bus), .bus(fifo_rgf_bus)
     );
 
     cnt_rgf u_cnt_rgf (
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .rx_pkt(rx_pkt), .color_msg(color_msg), .cfg_msg(cfg_msg), .tx_pkt(tx_pkt),
         .parse_err(parse_err_evt), .bus(cnt_bus)
     );
 
 //reset by hw_rst_n only: sw_rst must not reset the register that creates it
     sys_rgf u_sys_rgf (
-        .clk(clk), .rst_n(hw_rst_n),
+        .clk(mux_clk), .rst_n(hw_rst_n),
         .invalid_addr_evt(invalid_addr_evt), .ro_wr_evt(ro_wr_evt),
         .sw_rst(sw_rst), .enable(enable),
         .bus(sys_bus)
@@ -208,13 +252,13 @@ module chip_top
 
 //uart tx: MAC and PHY
     tx_fsm u_tx_fsm (
-        .clk(clk), .rst_n(rst_n),
+        .clk(mux_clk), .rst_n(mux_rst_n),
         .tx_valid(tx_valid), .tx_msg(tx_msg), .cts_s(cts_s), .tx_done(tx_done),
         .tx_start(tx_start), .tx_data(tx_data), .msg_done(msg_done), .tx_pkt(tx_pkt)
     );
 
     uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_uart_tx (
-        .clk(clk), .rst_n(rst_n), .tx_start(tx_start), .tx_data(tx_data),
+        .clk(mux_clk), .rst_n(mux_rst_n), .tx_start(tx_start), .tx_data(tx_data),
         .tx(uart_txd), .tx_busy(), .tx_done(tx_done)    //tx_busy not used: tx_fsm works with tx_done
     );
 

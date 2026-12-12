@@ -16,6 +16,8 @@ module sequencer
 
     // --- FIFO ---
     fifo_if.sequencer             fifo_bus,          // pop pixels
+    input  logic                  fifo_overflow,     // 1-cycle pulse: FIFO overflow, already synchronized to clk
+                                                     // (overflow is made on the FIFO write side, another clock)
 
     // --- img_reader ---
     output logic                  img_start,      // 1-cycle pulse: a new image transfer starts (part B ),
@@ -96,7 +98,7 @@ module sequencer
     assign img_complete = msg_done && row_last && col_last && !img_idle && img_msg_sel;
 
     // transfer error: a push while the FIFO is full or a pop while it is empty
-    assign img_error = fifo_bus.overflow || fifo_bus.underflow;
+    assign img_error = fifo_overflow || fifo_bus.underflow;
 
     // which message is in the TX: changes only when a new message starts (pixel pop or RGF response),
     // and holds during the whole message, so msg_done can be told apart (pixel / response)
