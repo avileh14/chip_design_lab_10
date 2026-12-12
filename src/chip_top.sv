@@ -132,6 +132,13 @@ module chip_top
         .rxd_s(rxd_s), .cts_s(cts_s)
     );
 
+    clk_wiz_0 u_pll (
+        .clk_in1 (clk),
+        .resetn  (cpu_resetn),     // active-LOW in your configuration, so no inversion
+        .clk_out1(pll_clk),
+        .locked  (pll_locked)
+);
+
 // chooses between system clock and the PLL
     clk_mux u_clk_mux (
         .clk1(clk),     .rst_n1(rst_n),       // sys domain reset

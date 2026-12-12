@@ -21,9 +21,9 @@ sync_ndff pll_clk_sync (
     .d(i_and2), .q(sync2_o)
 );
 
-assign i_and1 = !select && sync2_o;
+assign i_and1 = !select && !sync2_o;
 
-assign i_and2 = select && sync1_o;
+assign i_and2 = select && !sync1_o;
 
 assign clk_out = (clk1 && sync1_o) || (clk2 && sync2_o);
 
