@@ -71,8 +71,12 @@ foreach f [lsort [glob -nocomplain [file join $root mem *.mem]]] {
     add_missing sources_1 $f
 }
 # --- IP: every .xci kept in the repo (Vivado regenerates the HDL in lab_10.gen/ from it) ---
+# Vivado keeps each IP in a fileset of its own (not in sources_1), so look it up by IP name
 foreach f [lsort [glob -nocomplain [file join $script_dir $proj_name.srcs sources_1 ip * *.xci]]] {
-    add_missing sources_1 $f
+    if {[llength [get_ips -quiet [file rootname [file tail $f]]]] == 0} {
+        add_files -norecurse $f
+        puts "added IP: [file tail $f]"
+    }
 }
 remove_deleted sources_1
 
@@ -110,6 +114,8 @@ update_compile_order -fileset sim_1
 
 puts "--- sources_1 ---"
 foreach f [get_files -of_objects [get_filesets sources_1]] { puts "  [file tail $f]" }
+puts "--- IP ---"
+foreach ip [get_ips -quiet] { puts "  $ip" }
 puts "--- sim_1 (testbenches) ---"
 foreach f [get_files -quiet -of_objects [get_filesets sim_1]] {
     if {[get_property is_enabled $f]} { puts "  [file tail $f]" } else { puts "  [file tail $f]   (disabled - not updated to Lab 10 yet)" }
