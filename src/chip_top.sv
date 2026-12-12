@@ -93,12 +93,12 @@ module chip_top
     rst_sync u_pll_rst_sync (
         .clk(pll_clk), .arst_n(rst_n), .soft_rst(1'b0),
         .rst_n(pll_rst_n)
-);
+    );
 // mux reset, for all modules that use PLL clock, gets rst_n so a software reset will work on it
-rst_sync u_mux_rst_sync (
+    rst_sync u_mux_rst_sync (
         .clk(mux_clk), .arst_n(rst_n), .soft_rst(1'b0),
         .rst_n(mux_rst_n)
-);
+    );
 //input synchronizers
     sync u_sync (
 
@@ -109,10 +109,10 @@ rst_sync u_mux_rst_sync (
 
 // chooses between system clock and the PLL
     clk_mux u_clk_mux (
-    .clk1(clk),     .rst_n1(rst_n),       // sys domain reset
-    .clk2(pll_clk), .rst_n2(pll_rst_n),   // PLL domain reset
-    .select(pll_locked),
-    .clk_out(mux_clk)
+        .clk1(clk),     .rst_n1(rst_n),       // sys domain reset
+        .clk2(pll_clk), .rst_n2(pll_rst_n),   // PLL domain reset
+        .select(pll_locked),
+        .clk_out(mux_clk)
 );
 
 //uart rx: PHY and MAC
@@ -155,27 +155,26 @@ rst_sync u_mux_rst_sync (
 
 //ROM read module, a slave to the sequencer, timed by the same clock as the FIFO wr_ptr from ROM
     img_reader u_img_reader (
-    .wclk(clk), .wrst_n(rst_n),    
-    .img_start(img_start), .enable(enable),             
-    .rom_red_data(rom_red_data), .rom_green_data(rom_green_data), .rom_blue_data(rom_blue_data),    
-    .rom_addr(rom_addr), .fifo_bus(fifo_bus));
+        .wclk(mux_clk), .wrst_n(mux_rst_n),    
+        .img_start(img_start), .enable(enable),             
+        .rom_red_data(rom_red_data), .rom_green_data(rom_green_data), .rom_blue_data(rom_blue_data),    
+        .rom_addr(rom_addr), .fifo_bus(fifo_bus));
 
 //flow control to the PC: 1 = FPGA is busy, the PC stops sending (pin D3 -> FT2232 CTS)
     assign uart_rts = seq_busy;
 
 //image storage
     rom u_rom (
-        .clk(clk), .addr(rom_addr),
+        .clk(mux_clk), .addr(rom_addr),
         .red_data(rom_red_data), .green_data(rom_green_data), .blue_data(rom_blue_data)
     );
 
-
 //the same interface is connected twice: pixel side (seq_bus) and thresholds / status side (fifo_rgf)
     async_fifo u_fifo (
-    .wclk(clk), .wrst_n(rst_n),     // write side: ROM clock domain
-    .rclk(clk),     .rrst_n(rst_n),      // read side: main clock domain
-    .wr_bus(fifo_bus),
-    .rd_bus(fifo_bus)
+        .wclk(mux_clk), .wrst_n(mux_rst_n),     // write side: ROM clock domain
+        .rclk(clk), .rrst_n(rst_n),      // read side: main clock domain
+        .wr_bus(fifo_bus),
+        .rd_bus(fifo_bus)
 );
 
 
@@ -193,7 +192,7 @@ rst_sync u_mux_rst_sync (
         .fifo_bus(fifo_bus), .bus(fifo_rgf_bus)
     );
 
-        cnt_rgf u_cnt_rgf (
+    cnt_rgf u_cnt_rgf (
         .clk(clk), .rst_n(rst_n),
         .rx_pkt(rx_pkt), .color_msg(color_msg), .cfg_msg(cfg_msg), .tx_pkt(tx_pkt),
         .parse_err(parse_err_evt), .bus(cnt_bus)
