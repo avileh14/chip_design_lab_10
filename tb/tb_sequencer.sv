@@ -124,7 +124,7 @@ module tb_sequencer;
 
     fifo_rgf u_fifo_rgf (
         .clk(clk), .clk_ROM(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n), .rst_rom_n(rst_n),
         .fifo_bus(fifo_bus), .bus(fifo_rgf_bus)
     );
 
