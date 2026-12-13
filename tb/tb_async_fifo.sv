@@ -1,10 +1,9 @@
 `timescale 1ns / 1ps
 
-// tb_async_fifo - self-checking testbench for async_fifo (Lab 9)
+// tb_async_fifo - self-checking testbench for async_fifo (Lab 10)
 //
-// Two independent clocks: in Lab 9 both sides run on the same clock, but the FIFO is built for
-// two clocks (Gray pointers + 2-FF synchronizers), so the TB tests different clock ratios too.
-//
+// Two independent clocks: in Lab 10 each sides runs on a different domain 
+// The FIFO is built for two clocks (Gray pointers + 2-FF synchronizers).
 // Reference model: a queue of pixels. Two passive monitors update it:
 //   - write monitor (posedge wclk): an accepted write (wr_en && !full) pushes wr_data to the queue
 //   - read monitor  (posedge rclk): an accepted read  (rd_en && !empty) compares rd_data with the
@@ -29,7 +28,7 @@ module tb_async_fifo;
 // ------------------------------------- clocks and resets -------------------------------
 // ---------------------------------------------------------------------------------------
     real  wclk_half = 5.0;      // wclk 100 MHz (tests 8 / 9 change it)
-    real  rclk_half = 18.5;     // rclk ~27 MHz - not a multiple of wclk, so the edges move
+    real  rclk_half = 3.90625;     // rclk ~128 MHz - not a multiple of wclk, so the edges move 
     logic wclk = 0, rclk = 0;
     logic wrst_n = 0, rrst_n = 0;
 
@@ -297,6 +296,8 @@ module tb_async_fifo;
 
 // test 7: random traffic, writer faster (wclk 100 MHz, rclk ~27 MHz): the FIFO fills, full stops the writer
         $display("[%0t] Test 7: random traffic, writer faster", $time);
+        wclk_half = 5.0;
+        rclk_half = 18.5;
         do_reset();
         random_traffic("test 7", 2000, 80, 90);
 
@@ -313,6 +314,13 @@ module tb_async_fifo;
         rclk_half = 5.0;
         do_reset();
         random_traffic("test 9", 2000, 70, 70);
+
+// test 10: random traffic at the Lab 10 clocks: wclk = clk 100 MHz, rclk = mux_clk 128 MHz (PLL locked)
+        $display("[%0t] Test 10: random traffic, Lab 10 clocks", $time);
+        wclk_half = 5.0;
+        rclk_half = 3.90625;
+        do_reset();
+        random_traffic("test 10", 2000, 90, 70);   // 90 M/s in, ~90 M/s out: the level moves up and down
 
 // the only overflow / underflow pulses are the ones of tests 2 and 3 (the random writer / reader respect full / empty)
         check($sformatf("overflow pulses in the whole run: %0d expected 1", overflow_cnt), overflow_cnt == 1);

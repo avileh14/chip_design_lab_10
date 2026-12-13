@@ -3,15 +3,13 @@
 package pkg_sys;
 
 //system-uart
-    parameter int CLK_FREQ_HZ = 420_000_000;
-    parameter int BAUD_RATE = 12_000_000;                //Lab 10: 12 Mbps
-    parameter int CLKS_PER_BIT = CLK_FREQ_HZ/BAUD_RATE; // = 35
- 
+    parameter int CLK_FREQ_HZ = 128_000_000;
+    parameter int BAUD_RATE = 8_000_000;                
+    parameter int CLKS_PER_BIT = CLK_FREQ_HZ/BAUD_RATE; // = 16
  //data
     parameter int BYTE = 8;                             //one sRGB channel / UART byte
     parameter int N_CH = 3;                             //{R, G, B}
     parameter int MSG_LEN = 16;                         //bytes in every TX message
-
 //color-pwm path
     parameter int N_LED = 2;                            //index 0 = LED16, index 1 = LED17
     parameter int PWM_SLOTS_DEF = 1024;                 //PWM resolution after reset (PWM_CFG.time_slots)
