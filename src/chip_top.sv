@@ -42,6 +42,7 @@ module chip_top
     //rx path
     logic [BYTE-1:0] rx_byte;               //byte from RX_fsm (PHY)
     logic rx_ready;                         //1-cycle pulse: new byte
+    logic byte_err;                         //1-cycle pulse from RX_fsm: wrong parity bit, frame dropped
 
     logic [BYTE-1:0] row_index, col_index, pixel_value; //colour message values (no consumer)
     logic RGB_wr_en;                        //colour message strobe (no consumer)
@@ -150,7 +151,7 @@ module chip_top
 //uart rx: PHY and MAC
     RX_fsm #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx_fsm (
         .clk(mux_clk), .rst_n(mux_rst_n), .rx(rxd_s), .seq_busy(seq_busy),
-        .rx_byte(rx_byte), .rx_ready(rx_ready), .byte_err()
+        .rx_byte(rx_byte), .rx_ready(rx_ready), .byte_err(byte_err)
     );
 
 // parser: RX -> parser -> classifier
@@ -246,7 +247,7 @@ module chip_top
     cnt_rgf u_cnt_rgf (
         .clk(mux_clk), .rst_n(mux_rst_n),
         .rx_pkt(rx_pkt), .color_msg(color_msg), .cfg_msg(cfg_msg), .tx_pkt(tx_pkt),
-        .parse_err(parse_err_evt), .bus(cnt_bus)
+        .parse_err(parse_err_evt), .parity_err(byte_err), .bus(cnt_bus)
     );
 
 //reset by hw_rst_n only: sw_rst must not reset the register that creates it
