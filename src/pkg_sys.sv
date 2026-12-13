@@ -3,7 +3,7 @@
 package pkg_sys;
 
 //system-uart
-    parameter int CLK_FREQ_HZ = 420_000_000;
+    parameter int CLK_FREQ_HZ = 200_000_000;
     parameter int BAUD_RATE = 12_000_000;                //Lab 10: 12 Mbps
     parameter int CLKS_PER_BIT = CLK_FREQ_HZ/BAUD_RATE; // = 35
  
