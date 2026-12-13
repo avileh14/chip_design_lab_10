@@ -1,9 +1,9 @@
 `timescale 1ns/1ps
 
 // SYS RGF - system control register file
-// 0x0028 SYS_CTRL    (RW)  : [0] sw_rst (self-clearing, reads 0)  [1] enable (reset = 1)
-// 0x002C SYS_STATUS  (R0C) : [0] invalid_addr_err  [1] ro_wr_err   (sticky, cleared on read)
-// 0x0030 SYS_VERSION (RO)  : [31:16] lab number, [15:0] revision
+// 0x002C SYS_CTRL    (RW)  : [0] sw_rst (self-clearing, reads 0)  [1] enable (reset = 1)
+// 0x0030 SYS_STATUS  (R0C) : [0] invalid_addr_err  [1] ro_wr_err   (sticky, cleared on read)
+// 0x0034 SYS_VERSION (RO)  : [31:16] lab number, [15:0] revision
 
 module sys_rgf
     import pkg_rgf::*;
@@ -12,7 +12,7 @@ module sys_rgf
     input  logic rst_n,                         // HW reset only (cpu_resetn), NOT sw_rst
     input  logic invalid_addr_evt,              // from addr_xbar, 1-cycle pulse
     input  logic ro_wr_evt,                     // from addr_xbar, 1-cycle pulse
-    output logic sw_rst,                        // to sync, 1-cycle pulse
+    output logic sw_rst,                        // to u_sw_rst_sync (pulse_sync -> clk)
     output logic enable,                        // to sequencer
     rgf_bus_if.rw_r0c_slave bus               // interface with addr_xbar
 );

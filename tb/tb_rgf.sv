@@ -5,11 +5,17 @@
 // The testbench plays the sequencer (register bus) and the hardware around the RGFs.
 // A reference model of the registers runs next to the DUT; every read and every RGF output
 // is compared with the model in every clock cycle.
-// Lab 9: fifo_rgf reads the FIFO through fifo_bus. The write-side flags reach FIFO_STATUS late:
+// fifo_rgf reads the FIFO through fifo_bus. The write-side flags reach FIFO_STATUS late:
 //   full / almost_full / almost_empty through a 2-FF synchronizer (2 cycles),
 //   overflow through a pulse synchronizer (3 cycles).
-// The model delays the same flags by the same number of cycles.
-// cnt_rgf has the new PARSE_ERR_CNT (0x014, from the classifier parse_err pulse).
+// Lab 10: the AF / AE thresholds reach the FIFO write side (clk_ROM) through a mux synchronizer,
+//   THR_DELAY = 3 cycles after the FIFO_CFG write. The FIFO_CFG read-back is not delayed.
+// The model delays the same flags and thresholds by the same number of cycles.
+// In this testbench clk_ROM = clk: the delays are checked, not two real clock domains.
+// cnt_rgf: PARSE_ERR_CNT (0x014, from the classifier parse_err pulse) and
+//   Lab 10 PARITY_ERR_CNT (0x028, from the RX_fsm byte_err pulse: a frame dropped for a wrong parity bit).
+// Lab 10 address map: PARITY_ERR_CNT is added after CFG_MSG_CNT, so SYS_CTRL / SYS_STATUS / SYS_VERSION
+//   move to 0x02C / 0x030 / 0x034.
 
 module tb_rgf;
     import pkg_rgf::*;
@@ -47,7 +53,8 @@ module tb_rgf;
     logic color_msg = 0;
     logic cfg_msg = 0;
     logic tx_pkt = 0;
-    logic parse_err = 0;                //classifier: invalid message (Lab 9)
+    logic parse_err = 0;                 //classifier: invalid message
+    logic parity_err = 0;                //Lab 10: 1-cycle pulse from RX_fsm: a frame dropped for a wrong parity bit
 
 ///outputs of the RGFs
     logic start_img;                    //IMG_CTRL.start pulse
@@ -123,6 +130,7 @@ module tb_rgf;
         .cfg_msg (cfg_msg),
         .tx_pkt (tx_pkt),
         .parse_err (parse_err),
+        .parity_err (parity_err),
         .bus (cnt_rgf_bus)
     );
 
@@ -153,9 +161,10 @@ module tb_rgf;
     logic m_start;                                      //IMG_CTRL.start (self-clearing)
     logic [FIFO_THR_W-1:0] m_af_thr, m_ae_thr;          // FIFO_CFG
     localparam int THR_DELAY = 3;  //the number of cycles it takes for the new thresholds to reach the FIFO
-    logic [THR_DELAY-1:0][FIFO_THR_W-1:0] m_af_pipe, m_ae_pipe;   // [0] = newest, [THR_DELAY-1] = oldest
+    logic [THR_DELAY-1:0] m_ld_pipe;                    //FIFO_CFG write strobe, delayed like the pulse_sync in fifo_rgf
+    logic [FIFO_THR_W-1:0] m_af_rom, m_ae_rom;          //thresholds as the FIFO sees them (clk_ROM copy)
     logic m_overflow, m_underflow;                      //FIFO_STATUS 
-    logic [DATA_W-1:0] m_rx_cnt, m_tx_cnt, m_color_cnt, m_cfg_cnt, m_parse_cnt;
+    logic [DATA_W-1:0] m_rx_cnt, m_tx_cnt, m_color_cnt, m_cfg_cnt, m_parse_cnt, m_parity_cnt;  //cnt_rgf
     //write-side FIFO flags as fifo_rgf sees them, after its synchronizers
     logic [1:0] m_full_s, m_af_s, m_ae_s;               //2-FF: [1] is the value FIFO_STATUS shows
     logic [2:0] m_ovf_s;                                //pulse sync: [2] is overflow 3 cycles ago
@@ -163,16 +172,16 @@ module tb_rgf;
     logic m_invalid_err, m_ro_wr_err;                   //SYS_STATUS 
 
     // address decoding of the current access
-    logic mapped;                               //addr is one of the 13 registers
+    logic mapped;                               //addr is one of the 14 registers
     logic read_only;                            //addr is a read-only register
     logic invalid_evt, ro_wr_evt_m;             //error events of this access
     logic mon_rd, fifo_rd, sys_rd;              //a read that clears sticky flags
 
     always_comb begin : access_decode
-        mapped = (addr[1:0] == 2'b00) && (addr <= SYS_VERSION);        // 0x000..0x030, no hole in Lab 9
+        mapped = (addr[1:0] == 2'b00) && (addr <= SYS_VERSION);        // 0x000..0x034, no hole
         case (addr)
             IMG_STATUS, IMG_TX_MON, FIFO_STATUS, PARSE_ERR_CNT, RX_PKT_CNT, TX_PKT_CNT,
-            COLOR_MSG_CNT, CFG_MSG_CNT, SYS_STATUS, SYS_VERSION : read_only = 1;
+            COLOR_MSG_CNT, CFG_MSG_CNT, PARITY_ERR_CNT, SYS_STATUS, SYS_VERSION : read_only = 1;
             default : read_only = 0;
         endcase
         invalid_evt = (wen || ren) && !mapped;
@@ -187,10 +196,11 @@ module tb_rgf;
             m_complete <= 0;  m_error <= 0;  m_start <= 0;
             m_af_thr <= FIFO_AF_THR_RST;
             m_ae_thr <= FIFO_AE_THR_RST;
-            m_af_pipe <= {THR_DELAY{FIFO_AF_THR_RST}};
-            m_ae_pipe <= {THR_DELAY{FIFO_AE_THR_RST}};
+            m_ld_pipe <= '0;
+            m_af_rom  <= FIFO_AF_THR_RST;
+            m_ae_rom  <= FIFO_AE_THR_RST;
             m_overflow <= 0;  m_underflow <= 0;
-            m_rx_cnt <= '0;  m_tx_cnt <= '0;  m_color_cnt <= '0;  m_cfg_cnt <= '0;  m_parse_cnt <= '0;
+            m_rx_cnt <= '0;  m_tx_cnt <= '0;  m_color_cnt <= '0;  m_cfg_cnt <= '0;  m_parse_cnt <= '0; m_parity_cnt <= '0;
             m_full_s <= '0;  m_af_s <= '0;  m_ae_s <= '0;  m_ovf_s <= '0;   // the synchronizers reset to 0
             m_enable <= 1;  m_sw_rst <= 0;
             m_invalid_err <= 0;  m_ro_wr_err <= 0;
@@ -210,8 +220,13 @@ module tb_rgf;
             m_full_s <= {m_full_s[0], fifo_full};
             m_af_s   <= {m_af_s[0],   fifo_almost_full};
             m_ae_s   <= {m_ae_s[0],   fifo_almost_empty};
-            m_af_pipe <= {m_af_pipe[THR_DELAY-2:0], m_af_thr};   // thresholds as the FIFO sees them, THR_DELAY cycles later
-            m_ae_pipe <= {m_ae_pipe[THR_DELAY-2:0], m_ae_thr};
+            //mux sync model: the write strobe is delayed THR_DELAY cycles, then the copy is loaded with the
+            //thresholds of that moment (a 2nd write inside the window wins, like in fifo_rgf)
+            m_ld_pipe <= {m_ld_pipe[THR_DELAY-2:0], (wen && addr == FIFO_CFG)};
+            if (m_ld_pipe[THR_DELAY-1]) begin
+                m_af_rom <= m_af_thr;
+                m_ae_rom <= m_ae_thr;
+            end
             m_ovf_s  <= {m_ovf_s[1:0], fifo_overflow};
             m_overflow  <= (m_overflow  && !fifo_rd) || m_ovf_s[2];     // overflow comes through the pulse sync
             m_underflow <= (m_underflow && !fifo_rd) || fifo_underflow; // underflow is a read-side flag: direct
@@ -222,6 +237,7 @@ module tb_rgf;
             m_color_cnt <= m_color_cnt + DATA_W'(color_msg);
             m_cfg_cnt   <= m_cfg_cnt   + DATA_W'(cfg_msg);
             m_parse_cnt <= m_parse_cnt + DATA_W'(parse_err);
+            m_parity_cnt <= m_parity_cnt + DATA_W'(parity_err);
 
             //sys_rgf: sw_rst clears itself after one cycle
             if (wen && addr == SYS_CTRL) begin
@@ -251,6 +267,7 @@ module tb_rgf;
             TX_PKT_CNT    : exp_rdata = m_tx_cnt;
             COLOR_MSG_CNT : exp_rdata = m_color_cnt;
             CFG_MSG_CNT   : exp_rdata = m_cfg_cnt;
+            PARITY_ERR_CNT: exp_rdata = m_parity_cnt;
             SYS_CTRL      : exp_rdata = DATA_W'({m_enable, 1'b0});      // sw_rst always reads 0
             SYS_STATUS    : exp_rdata = DATA_W'({m_ro_wr_err, m_invalid_err});
             SYS_VERSION   : exp_rdata = SYS_VERSION_VAL;
@@ -292,9 +309,9 @@ module tb_rgf;
                 $error("[%0t] enable = %0b, expected %0b", $time, enable, m_enable);
                 n_errors++;
             end
-            if (af_thr !== m_af_pipe[THR_DELAY-1] || ae_thr !== m_ae_pipe[THR_DELAY-1]) begin
+            if (af_thr !== m_af_rom || ae_thr !== m_ae_rom) begin
                 $error("[%0t] thresholds af = %0d ae = %0d, expected af = %0d ae = %0d",
-                       $time, af_thr, ae_thr, m_af_pipe[THR_DELAY-1], m_ae_pipe[THR_DELAY-1]);
+                       $time, af_thr, ae_thr, m_af_rom, m_ae_rom);
                 n_errors++;
             end
         end
@@ -335,8 +352,8 @@ module tb_rgf;
     logic all_reached;                          // every situation of the test plan happened at least once
 
     //every mapped register address (same order as regs_addr_t in pkg_rgf)
-    regs_addr_t all_regs [13] = '{IMG_STATUS, IMG_TX_MON, IMG_CTRL, FIFO_CFG, FIFO_STATUS, PARSE_ERR_CNT,
-                                  RX_PKT_CNT, TX_PKT_CNT, COLOR_MSG_CNT, CFG_MSG_CNT,
+    regs_addr_t all_regs [14] = '{IMG_STATUS, IMG_TX_MON, IMG_CTRL, FIFO_CFG, FIFO_STATUS, PARSE_ERR_CNT,
+                                  RX_PKT_CNT, TX_PKT_CNT, COLOR_MSG_CNT, CFG_MSG_CNT, PARITY_ERR_CNT,
                                   SYS_CTRL, SYS_STATUS, SYS_VERSION};
 
     //result of one test step: pass if no checker reported an error since the previous step
@@ -411,7 +428,7 @@ module tb_rgf;
     //hardware side back to the state after reset: no events, FIFO empty, sequencer idle
     task automatic hw_quiet ();
         img_complete = 0;  img_error = 0;  fifo_overflow = 0;  fifo_underflow = 0;
-        rx_pkt = 0;  color_msg = 0;  cfg_msg = 0;  tx_pkt = 0;  parse_err = 0;
+        rx_pkt = 0;  color_msg = 0;  cfg_msg = 0;  tx_pkt = 0;  parse_err = 0; parity_err = 0;
         img_idle = 1;  img_row = '0;  img_col = '0;
         fifo_level = '0;  fifo_full = 0;  fifo_empty = 1;
         fifo_almost_full = 0;  fifo_almost_empty = 1;
@@ -428,6 +445,7 @@ module tb_rgf;
         cfg_msg   = rx_pkt && !color_msg;
         tx_pkt    = ($urandom_range(0, 3) == 0);
         parse_err = !rx_pkt && ($urandom_range(0, 7) == 0);   // like the classifier: a broken message is not a packet
+        parity_err = ($urandom_range(0, 7) == 0);             // like the RX_fsm: a frame dropped for a wrong parity bit
         img_idle  = $urandom_range(0, 1);
         img_row   = $urandom_range(0, IMG_HEIGHT-1);
         img_col   = $urandom_range(0, IMG_WIDTH-1);
@@ -451,8 +469,8 @@ module tb_rgf;
             hw_random();
             case ($urandom_range(0, 9))
                 0, 1, 2    : idle();                                        // no access in this cycle
-                3, 4, 5, 6 : bus_read(all_regs[$urandom_range(0, 12)]);
-                7, 8       : bus_write(all_regs[$urandom_range(0, 12)], $urandom);
+                3, 4, 5, 6 : bus_read(all_regs[$urandom_range(0, $size(all_regs)-1)]);  // read a random register
+                7, 8       : bus_write(all_regs[$urandom_range(0, $size(all_regs)-1)], $urandom);
                 default    : begin                                          // illegal address
                     if ($urandom_range(0, 1)) a = $urandom_range(0, 24'h00003F);    // near the register map
                     else                      a = $urandom_range(0, 24'hFFFFFF);    // anywhere
@@ -485,7 +503,8 @@ module tb_rgf;
 
         $display("--- 3. write to read-only registers: each one sets ro_wr_err");
         wr_ro(IMG_STATUS);   wr_ro(IMG_TX_MON);     wr_ro(FIFO_STATUS);
-        wr_ro(PARSE_ERR_CNT);
+        wr_ro(PARSE_ERR_CNT); 
+        wr_ro(PARITY_ERR_CNT);
         wr_ro(RX_PKT_CNT);   wr_ro(TX_PKT_CNT);     wr_ro(COLOR_MSG_CNT);  wr_ro(CFG_MSG_CNT);
         wr_ro(SYS_STATUS);   wr_ro(SYS_VERSION);
         rd(SYS_STATUS);                                 // already cleared
@@ -493,10 +512,10 @@ module tb_rgf;
         step_result("writes to read-only registers are blocked and set ro_wr_err");
 
         $display("--- 4. illegal addresses: each one reads 0 and sets invalid_addr_err");
-        bad_access(0, 24'h000038);                      // above the map (0x014 is PARSE_ERR_CNT in Lab 9)
+        bad_access(0, 24'h000038);                      // above the map (the map ends at 0x034)
         bad_access(1, 24'h00003C);
-        bad_access(0, 24'h000034);                      // above the map
-        bad_access(1, 24'h000034);
+        bad_access(0, 24'h000040);                      // above the map
+        bad_access(1, 24'h000040);
         bad_access(0, 24'hFFFFFC);
         bad_access(0, 24'h000001);                      // not aligned
         bad_access(0, 24'h00000E);
@@ -553,7 +572,8 @@ module tb_rgf;
         rx_pkt = 1;  color_msg = 1;  idle(2);  rx_pkt = 0;  color_msg = 0;
         tx_pkt = 1;  idle(7);  tx_pkt = 0;
         parse_err = 1;  idle(3);  parse_err = 0;
-        rd(RX_PKT_CNT);  rd(TX_PKT_CNT);  rd(COLOR_MSG_CNT);  rd(CFG_MSG_CNT);  rd(PARSE_ERR_CNT);
+        parity_err = 1;  idle(3);  parity_err = 0;
+        rd(RX_PKT_CNT);  rd(TX_PKT_CNT);  rd(COLOR_MSG_CNT);  rd(CFG_MSG_CNT);  rd(PARSE_ERR_CNT); rd(PARITY_ERR_CNT);
         step_result("counters count every pulse");
 
         $display("--- 10. status registers follow the hardware inputs");

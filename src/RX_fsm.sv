@@ -9,7 +9,7 @@ module RX_fsm #(
     
     output logic [7:0] rx_byte,  // to parser
     output logic rx_ready,       // to parser, one-cycle pulse: 1 byte collected
-    output logic byte_err        // '1 if the parity bit mismatches with the byte data (parity bit set for EVEN mode)
+    output logic byte_err        // // 1-cycle pulse: the parity bit of the byte is wrong (even parity)
 );
 
 localparam int OVERSAMPLE = 16;                                      // baud ticks per bit
@@ -70,6 +70,7 @@ always_ff @(posedge clk or negedge rst_n) begin
     end else begin
         current_state <= next_state;
         rx_ready <= 1'b0;   // default: 1 cycle pulse
+        byte_err <= '0;    // default: 1 cycle pulse
 
         case (current_state)
             IDLE: begin
