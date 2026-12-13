@@ -13,7 +13,7 @@ Test 1 (no stray bytes) is meaningful only right after programming / pressing cp
 import sys
 import time
 
-BAUD = 1_000_000
+BAUD = 8_000_000
 MSG_LEN = 16
 WIDTH = HEIGHT = 256
 N_PIXELS = WIDTH * HEIGHT
@@ -199,7 +199,7 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     import serial
-    ser = serial.Serial(sys.argv[1], BAUD, timeout=2, rtscts=True)
+    ser = serial.Serial(sys.argv[1], BAUD, parity=serial.PARITY_EVEN, timeout=2, rtscts=True)
     try:
         if "--read" in sys.argv:
             a = int(sys.argv[sys.argv.index("--read") + 1], 16)

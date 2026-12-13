@@ -1,17 +1,20 @@
 `timescale 1ns/1ps
-//FIFO RGF - async FIFO register file (Lab 9, FIFO_DEPTH = 16)
+//FIFO RGF - async FIFO register file (Lab 10, FIFO_DEPTH = 16)
 //0x000C FIFO_CFG    (RW)       : [3:0] almost_full_thr  [7:4] almost_empty_thr
 //0x0010 FIFO_STATUS (RO + R0C) : [4:0] level  [5] full  [6] empty  [7] almost_full
 //                                [8] almost_empty (RO)  [9] overflow  [10] underflow
 //
-//Clock domains: fifo_rgf runs on clk (the FIFO read side). From the async FIFO:
+//Clock domains: the register bus and FIFO_CFG / FIFO_STATUS run on clk (the FIFO read side).
+//  clk_ROM is the FIFO write side, rst_ROM_n is its reset.
+//From the async FIFO to clk:
 //  read side  (no sync needed) : rd_level, empty, underflow
 //  write side (synchronized)   : full, almost_full, almost_empty - 2-FF (sync_ndff)
-//                                overflow                        - pulse synchronizer
-//TODO (next lab, two clocks): the thresholds almost_full_thr / almost_empty_thr go from clk
-//  to the FIFO write side (clk_ROM) without a synchronizer. They are multi-bit and change rarely,
-//  so they need a mux synchronizer (a 2-FF "new value" flag, then load the whole value on clk_ROM),
-//  and the clk_ROM side needs its own reset. In Lab 9 clk_ROM = clk, so this is not a bug yet.
+//                                overflow                        - pulse_sync (clk_ROM -> clk)
+//From clk to the FIFO write side (clk_ROM):
+//  almost_full_thr / almost_empty_thr - mux synchronizer (multi-bit, quasi-static):
+//  a FIFO_CFG write (cfg_wr) goes through pulse_sync -> thr_load_rom, which loads the stable
+//  *_thr_q values into the clk_ROM copies (*_thr_rom_q) used by the FIFO.
+//  The PC reads back the clk-side copies (*_thr_q).
 
 module fifo_rgf 
     import pkg_rgf::*;
@@ -29,16 +32,20 @@ module fifo_rgf
     fifo_status_reg_t fifo_status_reg;      //FIFO_STATUS as the PC reads it
     logic [FIFO_THR_W-1:0] almost_full_thr_q;
     logic [FIFO_THR_W-1:0] almost_empty_thr_q;
+    logic [FIFO_THR_W-1:0] almost_full_thr_rom_q;    // clk_ROM side - copy used by the FIFO
+    logic [FIFO_THR_W-1:0] almost_empty_thr_rom_q;
+    logic thr_load_rom;             // 1-cycle pulse on clk_ROM: load the new thresholds
     logic overflow_q, underflow_q;           
     logic fifo_cfg_sel, fifo_status_sel;
     logic status_rd;
+    logic cfg_wr;
     logic fifo_full_sync;
     logic almost_full_sync;
     logic almost_empty_sync;
     logic overflow_sync;
 
-    assign fifo_bus.almost_full_threshold  = almost_full_thr_q;
-    assign fifo_bus.almost_empty_threshold = almost_empty_thr_q;
+    assign fifo_bus.almost_full_threshold  = almost_full_thr_rom_q;
+    assign fifo_bus.almost_empty_threshold = almost_empty_thr_rom_q;
 
 //address decoder
     always_comb begin: reg_addr_dec
@@ -52,6 +59,7 @@ module fifo_rgf
     end
 
     assign status_rd = bus.rd_en && fifo_status_sel;
+    assign cfg_wr    = bus.wr_en && fifo_cfg_sel;
 
 //register values as the PC reads them (rsvd bits read 0) 
     assign fifo_cfg_reg = '{rsvd: '0, almost_empty_thr: almost_empty_thr_q,
@@ -92,12 +100,30 @@ module fifo_rgf
     );
 
 //pulse sync - for the overflow signal
-    pulse_sync ocerflow_pulse_sync(
+    pulse_sync overflow_pulse_sync(
         .clk_src(clk_ROM), .clk_dest(clk),
         .rst_src_n(rst_ROM_n), .rst_dest_n(rst_n),
         .d(fifo_bus.overflow), .q(overflow_sync)
     );
 
+//pulse sync - "new thresholds" strobe, clk -> clk_ROM 
+    pulse_sync thr_pulse_sync(
+        .clk_src(clk), .clk_dest(clk_ROM),
+        .rst_src_n(rst_n), .rst_dest_n(rst_ROM_n),
+        .d(cfg_wr), .q(thr_load_rom)
+    ); 
+
+//ROM side: load the new thresholds into the FIFO
+    always_ff @(posedge clk_ROM or negedge rst_ROM_n) begin: thr_load_rom_reg
+        if(!rst_ROM_n) begin
+            almost_full_thr_rom_q <= FIFO_AF_THR_RST;
+            almost_empty_thr_rom_q <= FIFO_AE_THR_RST;
+        end
+        else if(thr_load_rom) begin
+            almost_full_thr_rom_q <= almost_full_thr_q;
+            almost_empty_thr_rom_q <= almost_empty_thr_q;
+        end
+    end
 
 //FIFO_CFG
     always_ff @(posedge clk or negedge rst_n) begin: fifo_cfg_wr
@@ -105,7 +131,7 @@ module fifo_rgf
             almost_full_thr_q <= FIFO_AF_THR_RST;
             almost_empty_thr_q <= FIFO_AE_THR_RST;
         end
-        else if(bus.wr_en && fifo_cfg_sel) begin
+        else if(cfg_wr) begin
             almost_full_thr_q <= fifo_cfg_wdata.almost_full_thr;
             almost_empty_thr_q <= fifo_cfg_wdata.almost_empty_thr;
         end
