@@ -554,9 +554,9 @@ end
     endfunction
 
     // every mapped register address (same order as regs_addr_t in pkg_rgf)
-    regs_addr_t all_regs [12] = '{IMG_STATUS, IMG_TX_MON, IMG_CTRL, FIFO_CFG, FIFO_STATUS,
-                                  RX_PKT_CNT, TX_PKT_CNT, COLOR_MSG_CNT, CFG_MSG_CNT,
-                                  SYS_CTRL, SYS_STATUS, SYS_VERSION};
+    regs_addr_t all_regs [14] = '{IMG_STATUS, IMG_TX_MON, IMG_CTRL, FIFO_CFG, FIFO_STATUS,
+                                  PARSE_ERR_CNT, RX_PKT_CNT, TX_PKT_CNT, COLOR_MSG_CNT, CFG_MSG_CNT,
+                                  PARITY_ERR_CNT, SYS_CTRL, SYS_STATUS, SYS_VERSION};
 
     // start while enable = 0: nothing may happen, and nothing may start by itself when enable returns
     task automatic test_start_with_enable_off();
