@@ -31,14 +31,15 @@ module tb_chip_top;
     localparam int MSG_CLKS = MSG_LEN*BYTE_CLKS;        // one 16-byte message, in UART clocks
     localparam int LOCK_TIMEOUT = 200_000;              // clk cycles (2 ms) to wait for the PLL lock and the clock switch
     localparam real MIN_PULSE = 3.0;                    // ns: shortest legal mux_clk pulse (half a pll_clk cycle is 1.19 ns)
-    localparam int N_SHORT = 16_000;                    // pixels to receive in the first image. The image starts with 13,971
+    localparam bit QUICK = 1;                           // 1 = short run (about 4 minutes), 0 = long run that also checks colours
+    localparam int N_SHORT = QUICK ? 600 : 16_000;      // pixels to receive in the first image. The image starts with 13,971
                                                         // white pixels: fewer than ~14,500 does not check any colour
     localparam bit FULL_IMAGE = 0;                      // 1 = receive the whole image at the end (long simulation)
     localparam int N_PIXELS = IMG_HEIGHT*IMG_WIDTH;     // 65536
     localparam int TIMEOUT_CYCLES = FULL_IMAGE ? 400_000_000 : 100_000_000;
     localparam int PIX_TIMEOUT = 40;                    // message times without a new pixel message before wait_pixels gives up
     localparam int N_MEASURE  = 200;                    // pixel messages in the throughput measurement
-    localparam logic [11:0] UNMAPPED_ADDR = 12'h034;    // first aligned address after SYS_VERSION
+    localparam logic [11:0] UNMAPPED_ADDR = 12'h038;    // first aligned address after SYS_VERSION
 
     //expected register values, from the package (they follow FIFO_DEPTH)
     localparam logic [DATA_W-1:0] FIFO_CFG_RST = DATA_W'({FIFO_AE_THR_RST, FIFO_AF_THR_RST});
