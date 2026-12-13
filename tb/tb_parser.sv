@@ -52,6 +52,7 @@ module tb_parser;
         .opcode (opcode),
         .msg_valid (msg_valid),
         .parse_err (parse_err),
+        .phy_err (1'b0),
         .cur (cur),
         .req_opcode (req_opcode),
         .req_addr (req_addr),

@@ -4,6 +4,9 @@
 //1. holds the state and the fields of the message that is being received (cur) for the parser
 //2. after a valid parsing indication (msg_valid) holds the opcode and the values for the sequencer
 //everything is sampled only when rx_ready = 1 (a new byte arrived, the parser outputs are valid)
+//3. soft reset (Lab 10): phy_err = 1 (a frame was dropped by RX_fsm, wrong parity bit) clears cur to IDLE,
+//   so the message in progress is thrown away and the next message starts clean from '{'.
+//   The outputs (req_*, counters' pulses) are not touched: they belong to the last legal message.
 
 module classifier
     import pkg_sys::*;
@@ -12,7 +15,10 @@ module classifier
 
 (
     input logic clk, rst_n,
-    input logic rx_ready,               //from RX_fsm       
+    
+    //RX_fsm
+    input logic rx_ready, 
+    input logic phy_err,            //from RX_fsm (byte_err), 1-cycle pulse: a frame was dropped -> soft reset of the message in progress            
 
     //parser
     input parse_ctx_t nxt,              //state and fields after this byte
@@ -44,9 +50,12 @@ module classifier
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n)
             cur <= '0;                  //all fields 0, state = IDLE (IDLE = 0)
+        else if (phy_err) 
+            cur <= '0;                  //soft reset of the message in progress
         else if (rx_ready)
             cur <= nxt;
     end
+    
 
 //outputs: loaded when a legal message was completed
     always_ff @(posedge clk or negedge rst_n) begin
