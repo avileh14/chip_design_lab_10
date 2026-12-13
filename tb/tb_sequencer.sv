@@ -1,6 +1,11 @@
 `timescale 1ns / 1ps
 
 // this is a testbench for both the sequencer and the message composer
+//
+// Lab 10: in chip_top the sequencer (mux_clk) and img_reader (clk) are in different clock domains.
+// This TB still runs on one clock, but it has the same synchronizers as chip_top
+// (img_start: pulse_sync, enable: sync_ndff, FIFO overflow: pulse_sync), so the sequencer is tested
+// with the real latency between it and img_reader.
 
 module tb_sequencer;
     import pkg_sys::*;
@@ -32,7 +37,10 @@ module tb_sequencer;
     logic              req_ren   = 0;           // 1-cycle pulse: read request
 
     // --- img_reader ---
-    logic                  img_start;           // one pulse per image
+    logic                  img_start;           // one pulse per image (from the sequencer)
+    logic                  img_start_s;         // img_start after the pulse_sync, to img_reader
+    logic                  enable_s;            // enable after the sync_ndff, to img_reader
+    logic                  fifo_overflow_s;     // FIFO overflow after the pulse_sync, to the sequencer
 
     // --- ROM ---
     logic [PUSH_WIDTH-1:0] rom_red_data   = '0; // {R0,R1,R2,R3} from the ROM
@@ -79,7 +87,7 @@ module tb_sequencer;
         .img_rgf_bus(img_rgf_bus), .fifo_rgf_bus(fifo_rgf_bus), .cnt_rgf_bus(cnt_rgf_bus), .sys_rgf_bus(sys_rgf_bus),
         .invalid_addr_evt(invalid_addr_evt), .ro_wr_evt(ro_wr_evt),
         // FIFO
-        .fifo_bus(fifo_bus), .fifo_overflow(fifo_bus.overflow),    // one clock in this TB: no synchronizer
+        .fifo_bus(fifo_bus), .fifo_overflow(fifo_overflow_s),      // synchronized, as in chip_top
         // img_reader 
         .img_start(img_start),
         // classifier
@@ -106,11 +114,29 @@ module tb_sequencer;
     img_reader u_img_reader (
         .wclk(clk),
         .wrst_n(rst_n),
-        .img_start(img_start), .enable(enable),
+        .img_start(img_start_s), .enable(enable_s),        // synchronized, as in chip_top
         // FIFO
         .fifo_bus(fifo_bus),
         // ROM
         .rom_red_data(rom_red_data), .rom_green_data(rom_green_data), .rom_blue_data(rom_blue_data), .rom_addr(rom_addr)
+    );
+
+    // ---------- synchronizers, as in chip_top (one clock here: clk_src = clk_dest = clk) ----------
+    pulse_sync u_img_start_sync (                       // sequencer -> img_reader, 1-cycle pulse
+        .clk_src(clk), .clk_dest(clk),
+        .rst_src_n(rst_n), .rst_dest_n(rst_n),
+        .d(img_start), .q(img_start_s)
+    );
+
+    sync_ndff u_enable_sync (                           // sys_rgf -> img_reader, level
+        .clk(clk), .rst_n(rst_n),
+        .d(enable), .q(enable_s)
+    );
+
+    pulse_sync u_overflow_sync (                        // FIFO write side -> sequencer, 1-cycle pulse
+        .clk_src(clk), .clk_dest(clk),
+        .rst_src_n(rst_n), .rst_dest_n(rst_n),
+        .d(fifo_bus.overflow), .q(fifo_overflow_s)
     );
 
     // ---------- RGFs ----------
@@ -292,7 +318,7 @@ module tb_sequencer;
     end
 
     always @(posedge clk) begin : check_errors
-        if (img_error & fifo_bus.overflow) begin
+        if (img_error & fifo_overflow_s) begin          // img_error comes from the synchronized overflow
             $error("[%0t] received overflow", $time);
         end
         else if (img_error & fifo_bus.underflow) begin
@@ -301,7 +327,7 @@ module tb_sequencer;
         else if (img_error) begin
             $error("[%0t] received unexpected error in rgf", $time);
         end
-        else if (fifo_bus.overflow) begin
+        else if (fifo_overflow_s) begin
             $error("[%0t] received unexpected overflow", $time);
         end
         else if (fifo_bus.underflow) begin
@@ -381,7 +407,7 @@ end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) while_reading <= '0;
-        else if (img_start) while_reading <= '1;   
+        else if (img_start_s) while_reading <= '1;     // img_reader starts when the synchronized start arrives
         else if (img_complete) while_reading <= '0;
     end
     
@@ -452,7 +478,7 @@ end
                     $error("[%0t] too many writes after almost_full", $time);
             end
             // checks that when writes are allowed they must happen
-            if (!while_reading || pause_flag || fifo_bus.wr_en || fifo_bus.full || last_rom_word || !enable)
+            if (!while_reading || pause_flag || fifo_bus.wr_en || fifo_bus.full || last_rom_word || !enable_s)
                 no_wr_cycles <= 0;
             else begin
                 no_wr_cycles <= no_wr_cycles + 1;
