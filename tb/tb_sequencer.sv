@@ -158,7 +158,7 @@ module tb_sequencer;
         .clk(clk),
         .rst_n(rst_n),
         .rx_pkt(rx_pkt), .color_msg(color_msg), .cfg_msg(cfg_msg), .tx_pkt(tx_pkt),
-        .bus(cnt_rgf_bus), .parse_err(parse_err)
+        .bus(cnt_rgf_bus), .parse_err(parse_err), .parity_err(1'b0)
     );
 
     sys_rgf u_sys_rgf (

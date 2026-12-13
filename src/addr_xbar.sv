@@ -34,7 +34,7 @@ module addr_xbar
                 slave_sel[IMG_IDX] = 1'b1;
             else if(seq_bus.addr >= FIFO_CFG && seq_bus.addr <= FIFO_STATUS)
                 slave_sel[FIFO_IDX] = 1'b1;
-            else if (seq_bus.addr >= PARSE_ERR_CNT && seq_bus.addr <= CFG_MSG_CNT)
+            else if (seq_bus.addr >= PARSE_ERR_CNT && seq_bus.addr <= PARITY_ERR_CNT)
                 slave_sel[CNT_IDX] = 1'b1;
             else if (seq_bus.addr >= SYS_CTRL && seq_bus.addr <= SYS_VERSION)
                 slave_sel[SYS_IDX] = 1'b1;

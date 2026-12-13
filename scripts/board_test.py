@@ -22,7 +22,7 @@ N_PIXELS = WIDTH * HEIGHT
 IMG_STATUS, IMG_TX_MON, IMG_CTRL = 0x000, 0x004, 0x008
 FIFO_CFG, FIFO_STATUS = 0x00C, 0x010
 RX_PKT_CNT, TX_PKT_CNT, COLOR_MSG_CNT, CFG_MSG_CNT = 0x018, 0x01C, 0x020, 0x024
-SYS_CTRL, SYS_STATUS, SYS_VERSION = 0x028, 0x02C, 0x030
+SYS_CTRL, SYS_STATUS, SYS_VERSION = 0x02C, 0x030, 0x034   # Lab 10: moved by PARITY_ERR_CNT (0x028)
 INVALID_ADDR = 0x7FF            # not mapped
 COUNTERS = {"RX_PKT_CNT": RX_PKT_CNT, "TX_PKT_CNT": TX_PKT_CNT,
             "COLOR_MSG_CNT": COLOR_MSG_CNT, "CFG_MSG_CNT": CFG_MSG_CNT}
@@ -130,7 +130,7 @@ def run_all(ser):
     ser.reset_input_buffer()
 
     v = read_reg(ser, SYS_VERSION)
-    report(2, "Version read (RO)", (v >> 16) == 8, f"SYS_VERSION = 0x{v:08X} (lab {v >> 16}, rev {v & 0xFFFF})")
+    report(2, "Version read (RO)", (v >> 16) == 10, f"SYS_VERSION = 0x{v:08X} (lab {v >> 16}, rev {v & 0xFFFF})")
 
     s = read_reg(ser, IMG_STATUS)
     h, w, ready = s & 0x3FF, (s >> 10) & 0x3FF, (s >> 20) & 1
