@@ -163,7 +163,7 @@ module chip_top
     classifier u_classifier (
         .clk(mux_clk), .rst_n(mux_rst_n),
         .rx_ready(rx_ready),
-        .nxt(nxt), .opcode(opcode), .msg_valid(msg_valid), .parse_err(parse_err), .cur(cur),
+        .nxt(nxt), .opcode(opcode), .msg_valid(msg_valid), .parse_err(parse_err),.phy_err(byte_err), .cur(cur),
         .req_opcode(req_opcode), .req_addr(req_addr), .req_wdata(req_wdata), .req_wen(req_wen), .req_ren(req_ren),
         .row_index(row_index), .col_index(col_index), .pixel_value(pixel_value), .RGB_wr_en(RGB_wr_en),
         .rx_pkt(rx_pkt), .color_msg(color_msg), .cfg_msg(cfg_msg),
