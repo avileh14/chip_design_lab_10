@@ -30,7 +30,7 @@ module tb_chip_top;
     localparam int BYTE_CLKS = FRAME_BITS*CPB;          // one UART byte, in UART clocks
     localparam int MSG_CLKS = MSG_LEN*BYTE_CLKS;        // one 16-byte message, in UART clocks
     localparam int LOCK_TIMEOUT = 200_000;              // clk cycles (2 ms) to wait for the PLL lock and the clock switch
-    localparam real MIN_PULSE = 1.0;                    // ns: shortest legal mux_clk pulse (half a pll_clk cycle is 1.19 ns)
+    localparam real MIN_PULSE = 3.0;                    // ns: shortest legal mux_clk pulse (half a pll_clk cycle is 1.19 ns)
     localparam int N_SHORT = 16_000;                    // pixels to receive in the first image. The image starts with 13,971
                                                         // white pixels: fewer than ~14,500 does not check any colour
     localparam bit FULL_IMAGE = 0;                      // 1 = receive the whole image at the end (long simulation)
@@ -70,7 +70,7 @@ module tb_chip_top;
 
 //clocks
     always #(CLK_PERIOD/2) clk = ~clk;
-    always #1.190 uclk = ~uclk;                 // 2.380 ns: the PC is not locked to the FPGA clock (2.381 ns)
+    always #3.906 uclk = ~uclk;                 // 7.812 ns: the PC is not locked to the FPGA clock (2.381 ns)
 
     int sim_cycles = 0;
 
