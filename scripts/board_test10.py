@@ -227,8 +227,8 @@ def test5(ser, save=False):
     t0, got = time.perf_counter(), 0
     while time.perf_counter() - t0 < 0.5:
         got += len(ser.read(max(1, min(ser.in_waiting, 65536))))
-    print(f"        {got // MSG_LEN} messages received, sending sw_rst (SYS_CTRL bit 0)")
-    ser.write(write_cmd(SYS_CTRL, 1)); ser.flush()
+    print(f"        {got // MSG_LEN} messages received, sending sw_rst (SYS_CTRL = 0x3: sw_rst = 1, enable stays 1)")
+    ser.write(write_cmd(SYS_CTRL, 3)); ser.flush()
     time.sleep(1.0)
     ser.reset_input_buffer()
     time.sleep(0.2)
