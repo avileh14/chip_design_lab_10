@@ -323,6 +323,7 @@ module tb_chip_top;
     int n_cmd = 0;                              // valid messages sent since the last reset (= RX_PKT_CNT)
     int n_color = 0;                            // valid colour messages sent since the last reset (= COLOR_MSG_CNT)
     int n_bad = 0;                              // broken messages sent since the last reset (= PARSE_ERR_CNT)
+    logic bad_parity = 0;                       // 1 = send_byte sends a wrong parity bit (parity error test)
     int tx_base = 0;                            // messages received before the last reset
 
     //wait until the PLL is locked, the clock mux moved to pll_clk and the mux_clk domain is out of reset
@@ -366,7 +367,7 @@ module tb_chip_top;
             uart_rxd = b[i];                            // LSB first
             repeat (CPB) @(negedge uclk);
         end
-        uart_rxd = ^b;                                  // even parity bit
+            uart_rxd = ^b ^ bad_parity;                 // even parity bit (bad_parity = 1: wrong bit)
         repeat (CPB) @(negedge uclk);
         uart_rxd = 1;                                   // stop bit
         repeat (CPB) @(negedge uclk);
@@ -591,7 +592,7 @@ module tb_chip_top;
         read_check(SYS_VERSION[11:0], SYS_VERSION_VAL, "SYS_VERSION unchanged");
         check("no pixel message before start", pixel_count == 0);
 
-        $display("--- 6. parser / classifier: broken messages and a colour message");
+        $display("--- 6a. parser / classifier: broken messages and a colour message");
         send_str("{W02;");                              n_bad++;        // ';' instead of the last address digit
         send_str("{R012,G034,B300}");                   n_bad++;        // colour value above 255
         send_str("{X}");                                n_bad++;        // unknown message type
@@ -602,6 +603,20 @@ module tb_chip_top;
         read_check(CFG_MSG_CNT[11:0],   n_cmd - n_color, "CFG_MSG_CNT counts only write / read");
         read_check(PARSE_ERR_CNT[11:0], n_bad,           "PARSE_ERR_CNT unchanged by valid messages");
         read_check(SYS_STATUS[11:0],    32'h0000_0000,   "SYS_STATUS: no register error from the broken messages");
+
+        $display("--- 6b. UART parity error: the byte is dropped, the classifier is soft-reset");
+        read_check(PARITY_ERR_CNT[11:0], 32'h0000_0000, "PARITY_ERR_CNT is 0 before the error");
+        count0 = response_count;
+        send_byte("{"); send_byte("R"); send_byte("0");
+        bad_parity = 1;
+        send_byte("1");                                         // wrong parity bit: RX_fsm drops this byte
+        bad_parity = 0;
+        send_byte("3"); send_byte("4"); send_byte("}");         // without the soft reset the parser would see {R034}
+        repeat (5*MSG_CLKS) @(posedge uclk);
+        check("message with a parity error is dropped: no response", response_count == count0);
+        read_check(PARITY_ERR_CNT[11:0], 32'h0000_0001, "PARITY_ERR_CNT counts the dropped byte");
+        read_check(PARSE_ERR_CNT[11:0],  n_bad,         "PARSE_ERR_CNT unchanged: not a parse error");
+        read_check(RX_PKT_CNT[11:0],     n_cmd,         "RX_PKT_CNT does not count the dropped message");
 
         $display("--- 7. start image");
         err0 = errors;
