@@ -4,7 +4,7 @@ import sys
 
 WIDTH, HEIGHT = 256, 256
 MSG_LEN = 16
-BAUD = 1_000_000
+BAUD = 8_000_000
 
 CLEAR_CMD = b"{R004}"   # read IMG_TX_MON: clears the sticky complete/error flags
 START_CMD = b"{W008,V\x00\x00\x00,V\x00\x00\x01}"
@@ -80,7 +80,7 @@ def main():
         save(img)
         return
     import serial
-    ser = serial.Serial(sys.argv[1], BAUD, timeout=5, rtscts=True)   # RTS/CTS = the lab's back pressure
+    ser = serial.Serial(sys.argv[1], BAUD, parity=serial.PARITY_EVEN, timeout=5, rtscts=True)   # RTS/CTS = the lab's back pressure
     ser.reset_input_buffer()
     if "--no-start" not in sys.argv:
         ser.write(CLEAR_CMD)
